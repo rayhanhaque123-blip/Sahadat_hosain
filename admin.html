@@ -1,0 +1,26 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Panel</title>
+<style>@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap');*{box-sizing:border-box}body{margin:0;background:#f3f7f4;font-family:'Hind Siliguri',sans-serif;color:#183328}.wrap{width:min(900px,94%);margin:25px auto}.box{background:white;padding:22px;border:1px solid #dce9df;border-radius:16px;margin:14px 0}h1,h2{color:#0d5b45;margin-top:0}input,select,textarea{font:inherit;width:100%;padding:11px;border:1px solid #ccdcd1;border-radius:10px;margin:6px 0 12px}textarea{min-height:250px;font-family:monospace;font-size:14px}.btn{background:#0d5b45;color:white;border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:bold;margin:5px 5px 5px 0}.danger{background:#a83232}.muted{color:#617469}.status{padding:10px;background:#e4f4e9;border-radius:10px}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}</style></head><body><div class="wrap"><h1>Cloudflare Admin Panel</h1><p class="muted">সাইটের সব কনটেন্ট সম্পাদনা, আপলোড ও ডিলিট করুন।</p>
+<div class="box" id="login"><h2>Admin Login</h2><label>Admin পাসওয়ার্ড</label><input id="password" type="password" placeholder="Cloudflare secret-এ সেট করা পাসওয়ার্ড"><button class="btn" id="loginBtn">Login</button><div id="loginStatus"></div></div>
+<div class="box" id="panel" hidden><div class="row"><h2>কনটেন্ট ম্যানেজার</h2><button class="btn danger" id="logoutBtn">Logout</button></div>
+<label>যে সেকশন এডিট করবেন</label><select id="section"></select><p class="muted">নিচে নির্বাচিত সেকশনের JSON তথ্য সম্পাদনা করুন। ছবি যোগ করতে Image Upload ব্যবহার করে URL-টি profile.photo ফিল্ডে বসান।</p>
+<textarea id="editor" spellcheck="false"></textarea><div class="row"><button class="btn" id="saveBtn">Save / Update</button><button class="btn danger" id="deleteBtn">এই সেকশন Delete</button><button class="btn" id="reloadBtn">Reload</button></div>
+<div class="box"><h2>ছবি আপলোড (Cloudflare R2)</h2><input type="file" id="image" accept="image/*"><button class="btn" id="uploadBtn">ছবি আপলোড</button><p id="imageUrl"></p><p class="muted">আপলোডের পর URL কপি করে profile-এর photo ফিল্ডে বসান অথবা activities-তে ছবির URL রাখুন।</p></div>
+<div id="status" class="status">Admin authenticated.</div></div>
+</div>
+<script>
+let data={},keys=[];
+const $=id=>document.getElementById(id);
+async function api(url,opt={}){let r=await fetch(url,{...opt,headers:{...(opt.headers||{}),'Content-Type':opt.body instanceof FormData?undefined:'application/json'}});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed');return d}
+function showStatus(t){$('status').textContent=t}
+function renderSections(){keys=Object.keys(data);$('section').innerHTML=keys.map(k=>`<option value="${k}">${k}</option>`).join('');renderEditor()}
+function renderEditor(){let k=$('section').value;$('editor').value=JSON.stringify(data[k]??{},null,2)}
+async function loadData(){data=await api('/api/content');renderSections()}
+$('loginBtn').onclick=async()=>{try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('password').value})});$('login').hidden=true;$('panel').hidden=false;await loadData();showStatus('Login সফল হয়েছে।')}catch(e){$('loginStatus').textContent=e.message}};
+$('section').onchange=renderEditor;
+$('saveBtn').onclick=async()=>{try{let k=$('section').value,v=JSON.parse($('editor').value);await api('/api/content/'+encodeURIComponent(k),{method:'PUT',body:JSON.stringify({value:v})});data[k]=v;showStatus('সেভ হয়েছে: '+k)}catch(e){showStatus('Error: '+e.message)}};
+$('deleteBtn').onclick=async()=>{let k=$('section').value;if(!confirm('এই সেকশন এবং এর তথ্য ডিলিট করবেন?'))return;try{await api('/api/content/'+encodeURIComponent(k),{method:'DELETE'});delete data[k];renderSections();showStatus('ডিলিট হয়েছে: '+k)}catch(e){showStatus(e.message)}};
+$('reloadBtn').onclick=async()=>{try{await loadData();showStatus('ডেটা রিলোড হয়েছে')}catch(e){showStatus(e.message)}};
+$('logoutBtn').onclick=async()=>{await api('/api/logout',{method:'POST'}).catch(()=>{});location.reload()};
+$('uploadBtn').onclick=async()=>{let f=$('image').files[0];if(!f){showStatus('প্রথমে ছবি নির্বাচন করুন');return}let fd=new FormData();fd.append('file',f);try{let r=await fetch('/api/upload',{method:'POST',body:fd});let d=await r.json();if(!r.ok)throw Error(d.error||'Upload failed');$('imageUrl').innerHTML=`<a href="${d.url}" target="_blank">${d.url}</a>`;showStatus('ছবি R2-তে আপলোড হয়েছে। URL কপি করুন।')}catch(e){showStatus(e.message)}};
+api('/api/me').then(async()=>{$('login').hidden=true;$('panel').hidden=false;await loadData()}).catch(()=>{});
+</script></body></html>
